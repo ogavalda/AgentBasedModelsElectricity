@@ -1,0 +1,102 @@
+classDiagram
+%% Integrated_code.Consumidor
+class Integrated_code_Consumidor {
+  +__init__()
+  +step()
+}
+%% Integrated_code.Battery
+class Integrated_code_Battery {
+  +DOD
+  +bat_capacity_cost
+  +bat_maintenance_cost
+  +bat_power_cost
+  +capacity
+  +charge_power
+  +discharge_power
+  +efficiency
+  +initial_SOC
+}
+%% Integrated_code.PVField
+class Integrated_code_PVField {
+  +efficiency
+  +kWp
+  +kWp_cost
+  +m2
+  +pv_maintenance_cost
+  +ratio_kWp
+  +yearly_module_degradation
+  +__post_init__()
+}
+%% Integrated_code.EconomicParameters
+class Integrated_code_EconomicParameters {
+  +IPC_electricity
+  +inflation
+  +rate
+  +years
+}
+%% Integrated_code.EnvironmentalParameters
+class Integrated_code_EnvironmentalParameters {
+  +emission_factor
+}
+%% Integrated_code.ElectricRate
+class Integrated_code_ElectricRate {
+  +FlatRate
+  +PVPC
+  +PeakEndSummer
+  +PeakEndWinter
+  +PeakIniSummer
+  +PeakIniWinter
+  +PeakPriceSummer
+  +PeakPriceWinter
+  +SuperValleyEndSummer
+  +SuperValleyEndWinter
+  +SuperValleyIniSummer
+  +SuperValleyIniWinter
+  +SuperValleyPriceSummer
+  +SuperValleyPriceWinter
+  +ValleyPriceSummer
+  +ValleyPriceWinter
+  +curve
+  +index
+  +rate_type
+  +__post_init__()
+}
+%% Integrated_code.Users_tec
+class Integrated_code_Users_tec {
+  +battery
+  +fixed_coefficient
+  +name
+}
+%% Integrated_code.Users
+class Integrated_code_Users {
+  +battery
+  +electricity_price
+  +fixed_coefficient
+  +name
+  +surplus_price
+}
+%% Integrated_code.PVbalanceindividual
+class Integrated_code_PVbalanceindividual {
+  +__init__()
+  +_pvbalance()
+  +_pvcalc()
+}
+%% Integrated_code.Community
+class Integrated_code_Community {
+  +PV_field
+  +Pool
+  +battery
+  +compensation_price
+  +dynamic_battery
+  +dynamic_sc
+  +users
+  +Fixed_Coefficient_SelfConsumption()
+  +__post_init__()
+}
+%% Integrated_code.Mercat
+class Integrated_code_Mercat {
+  +__init__()
+  +step()
+}
+Integrated_code_Consumidor --|> Agent
+Integrated_code_Mercat --|> Model
