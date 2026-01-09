@@ -46,14 +46,14 @@ AZIMUT_IND = 0 #degrees
 PV_FIELD_TER = 10 #kWp, PV for tertiary
 SLOPE_TER = 30
 AZIMUT_TER = 0
-BATTERY_RES = 0
+BATTERY_RES = 4.5
 BATTERY_IND = 0
 BATTERY_TER = 0
 RATE_TYPE_RES = 1
 RATE_TYPE_TER = 3
 RATE_TYPE_IND = 3
 DISCOUNT_RATE = 0.08
-YEARS_LIFE_CYCLE = 20
+YEARS_LIFE_CYCLE = 40
 CREDIT_TAX = 0.1
 CREDIT_PERCENTAGE = 0
 CREDIT_YEARS = 7
@@ -318,7 +318,8 @@ class Consumidor(Agent):
         self.instantiated_LCOE_base = self.cumulativebase / (step * self.demand_tot)
         if self.type == 1:
             self.type = 1
-            self.investment = self.costcentralbattery
+            if (self.yearspv % BATTERY_LIFE_TIME) == 0:
+                self.investment = self.costcentralbattery+self.bat_cost
             self.operation = -(self.anual_var_costs + self.kWp_maint)
             operation_diff = -self.anual_base_var_costs - self.operation
             self.cumulativecosts += self.operation
@@ -565,7 +566,7 @@ class PVbalanceindividual:
         PV_field_tec = PVField(efficiency=0.98,
                                yearly_module_degradation=0.01,
                                kWp=self._pv_field)
-        Battery_REAL_tec = Battery(efficiency=0.9,
+        Battery_REAL_tec = Battery(efficiency=0.93,
                                    capacity=self._battery,
                                    discharge_power=self._battery,
                                    charge_power=self._battery,
@@ -819,6 +820,7 @@ def FixedCoefficientSelfConsumption(community, index_TC, user_name, pv, demand,
         inv2grid = np.maximum(pv - pv2inv, 0) * n_inv  # excess PV fed to grid after inverter
 
         # Return copies indexed to index_TC (already done)
+
         return {
             'demand': demand,
             'users_pv': pv,
@@ -1478,7 +1480,7 @@ def pv_willingness_factor_time(previous_factor,income_quartile, wealth_quartile,
                                wealth_adoption=None,
                                # relative importance of non-moran features when Moran is at base (they get scaled)
                                other_weights=None,
-                               logistic_steepness=10.0):
+                               logistic_steepness=20.0):
     """
     Returns factor in [0,1] for willingness, with time-varying Moran effect.
 
@@ -1637,6 +1639,8 @@ class Mercat(Model):
         self.totalpv=0
         self.bateria_usuari=0
         self.curtailment=0
+        self.pvco2=0
+        self.pvco2base=0
 
         # PV calculation implementation, for residential, tertiary and industrial
 
@@ -1806,11 +1810,18 @@ class Mercat(Model):
             self.inv2grid = self.griddemand*0
             self.inv2load= self.griddemand*0
         self.curtailment = ((self.pv2inv - self.griddemand).clip(lower=0)).sum().sum()
-        if self.pvnum==0:
-            self.pvco2 = self.operationalCO2base + EMBODIED_ENERGY_BATTERY*self.bateria_total
+        self.previouscurt = self.curtailment
+        self.curtailment_hour = (self.pv2inv - self.griddemand).clip(lower=0)
+        self.opco2final = (self.griddemand.sum())*ELECTRICITY_CO2_FACTOR_SELF
+        if self.pv2inv.sum()==0:
+            factor=0
         else:
-            self.pvco2= (self.embodiedCO2 + self.operationalCO2+self.operationalCO2base*((self.curtailment/
-                      (self.totaldemand.sum()))))+ EMBODIED_ENERGY_BATTERY*self.bateria_total
+            factor=(self.curtailment /(self.pv2inv.sum()))
+        if self.pvnum==0:
+            self.pvco2 = self.operationalCO2base
+        else:
+            self.pvco2= (self.embodiedCO2 + self.opco2final)
+
         self.pvco2base = self.operationalCO2base
         self.running = True
 
@@ -1830,6 +1841,3 @@ class Mercat(Model):
             self.running = False
         #self.schedule.step()
         self.datacollector.collect(self)
-        if step==29:
-            print(f'curtailment is {self.curtailment}')
-            print(f'PV installations are {self.pvnum}')
