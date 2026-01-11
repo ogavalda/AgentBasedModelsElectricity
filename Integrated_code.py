@@ -64,7 +64,7 @@ EMBODIED_ENERGY_BATTERY = 73 # kg CO2 per kWh https://www.transportenvironment.o
 PRICE_FACTOR = 1.7
 FIX_COST=0.075
 ELECTRICITY_TAXES=0.25
-BATTERY_LIFE_TIME=10
+BATTERY_LIFE_TIME=12
 DISCOUNT_RATE_LR=DISCOUNT_RATE*2
 DISCOUNT_RATE_HR=DISCOUNT_RATE*0.7
 INCREASE_PRICE_ELECTRICITY = 0.05
@@ -85,7 +85,7 @@ ALPHA_W =  1
 ALPHA_FRAC =  0.7
 TAU =  0.3
 MORAN=0.9
-BATERIA_CENTRAL=0 #kWh/kWp
+BATERIA_CENTRAL=3 #kWh/kWp
 
 
 # Simplified equation: -4917x3+9015x2-4812x+2737
@@ -136,8 +136,13 @@ class Consumidor(Agent):
         self.directcost = 0
         self.cumulativebase = 0
         self.centralbattery = 0
-        self.costcentralbattery= self.centralbattery*300
+        self.costcentralbattery= 0
         self.previousfactor = 0
+        self.lifecycle_battery_cost_1=0
+        self.lifecycle_battery_central_cost_1 = 0
+        self.lifecycle_battery_cost_2 = 0
+        self.lifecycle_battery_central_cost_2 = 0
+        self.operation_diff=0
         # wealth_q, income_q, risk_averse, frac_neighbors, x_now
         self.total_factor = pv_willingness_factor_time(self.previousfactor,self.riquesa, self.income, risk_aversion,
                                                        self.frac_neighbours * MORAN)
@@ -160,17 +165,32 @@ class Consumidor(Agent):
         self.pv_maint = pv_field * 10
         self.bat_maint = battery * 10
         self.years_life_cycle = YEARS_LIFE_CYCLE
-
         if BATERIA_CENTRAL>0:
-            self.capital_pv = self.kWp_c
+            self.capital_pv = (self.kWp_c)
+            self.battery_pv= self.costcentralbattery
+            self.bat_cost=0
         else:
-            self.capital_pv = self.kWp_c + self.bat_cost
+            self.capital_pv = (self.kWp_c)+self.bat_cost
+            self.battery_pv = self.bat_cost
+
         self.anual_var_costs = self.summary_econ_res.iloc[0]['WithPV']
         self.anual_base_var_costs = self.summary_econ_res.iloc[0]['WithoutPV']
         self.directcost = self.anual_base_var_costs / self.demand_tot
         increase1 = ((1 + INCREASE_PRICE_ELECTRICITY_LR) / (1 + DISCOUNT_RATE_LR))
-        self.LCOE_res_cons = ((self.capital_pv + (self.anual_var_costs) * (1 - increase1 ** self.years_life_cycle) / (
-                1 - increase1) +
+        increase_costs1 = ((1 + INCREASE_PRICE) / (1 + DISCOUNT_RATE_LR))
+
+        self.lifecycle_battery_cost_1 = sum(
+            self.bat_cost * (1 + increase_costs1-1) ** (k * BATTERY_LIFE_TIME)
+            for k in range((YEARS_LIFE_CYCLE // BATTERY_LIFE_TIME) + 1)
+        )
+
+        self.lifecycle_battery_central_cost_1 = sum(
+            self.costcentralbattery * (1 + increase_costs1-1) ** (k * BATTERY_LIFE_TIME)
+            for k in range((YEARS_LIFE_CYCLE // BATTERY_LIFE_TIME) + 1)
+        )
+
+        self.LCOE_res_cons = ((self.capital_pv + self.lifecycle_battery_cost_1 + self.lifecycle_battery_central_cost_1+
+                               (self.anual_var_costs) * (1 - increase1 ** self.years_life_cycle) / (1 - increase1) +
                                (self.kWp_maint) * (1 - increase1 ** self.years_life_cycle) / (1 - increase1)) /
                               (self.demand_tot * (1 - increase1 ** self.years_life_cycle) / (1 - increase1)))
 
@@ -180,7 +200,7 @@ class Consumidor(Agent):
         Anualized_base_costs = ((self.anual_base_var_costs) * (1 - increase1 ** self.years_life_cycle)
                                 / (1 - increase1) / self.years_life_cycle)
         self.LCOE_base_res_cons = (
-                (self.costcentralbattery+(self.anual_base_var_costs) * (1 - increase1 ** self.years_life_cycle) / (
+                (self.lifecycle_battery_central_cost_1+(self.anual_base_var_costs) * (1 - increase1 ** self.years_life_cycle) / (
                         1 - increase1)) /
                 (self.demand_tot * (1 - increase1 ** self.years_life_cycle) / (1 - increase1)))
 
@@ -188,8 +208,18 @@ class Consumidor(Agent):
 
         # scenario2
         increase2 = ((1 + INCREASE_PRICE_ELECTRICITY_HR) / (1 + DISCOUNT_RATE_HR))
-        self.LCOE_res_risk = ((self.capital_pv + (self.anual_var_costs) * (1 - increase2 ** self.years_life_cycle) / (
-                1 - increase2) +
+        increase_costs2 = ((1 + INCREASE_PRICE) / (1 + DISCOUNT_RATE_HR))
+        self.lifecycle_battery_cost_2 = sum(
+            self.bat_cost * (1 + increase_costs2-1) ** (k * BATTERY_LIFE_TIME)
+            for k in range((YEARS_LIFE_CYCLE // BATTERY_LIFE_TIME) + 1)
+        )
+
+        self.lifecycle_battery_central_cost_2 = sum(
+            self.costcentralbattery * (1 + increase_costs2-1) ** (k * BATTERY_LIFE_TIME)
+            for k in range((YEARS_LIFE_CYCLE // BATTERY_LIFE_TIME) + 1)
+        )
+        self.LCOE_res_risk = ((self.capital_pv + self.lifecycle_battery_cost_2 + self.lifecycle_battery_central_cost_2
+                               + (self.anual_var_costs) * (1 - increase2 ** self.years_life_cycle) / (1 - increase2) +
                                (self.kWp_maint) * (1 - increase2 ** self.years_life_cycle) / (1 - increase2)) /
                               (self.demand_tot * (1 - increase2 ** self.years_life_cycle) / (1 - increase2)))
 
@@ -199,7 +229,7 @@ class Consumidor(Agent):
         Anualized_base_costs = ((self.anual_base_var_costs) * (1 - increase2 ** self.years_life_cycle)
                                 / (1 - increase2) / self.years_life_cycle)
         self.LCOE_base_res_risk = (
-                (self.costcentralbattery+(self.anual_base_var_costs) * (1 - increase2 ** self.years_life_cycle) / (
+                (self.lifecycle_battery_central_cost_2+(self.anual_base_var_costs) * (1 - increase2 ** self.years_life_cycle) / (
                         1 - increase2)) /
                 (self.demand_tot * (1 - increase2 ** self.years_life_cycle) / (1 - increase2)))
 
@@ -226,7 +256,7 @@ class Consumidor(Agent):
         self.electricity_pool_price = electricity_pool_price
         self.frac_neighbours = 0
         self.centralbattery = bateria_usuari
-        self.costcentralbattery = self.centralbattery * 300*(1+INCREASE_PRICE)**(step)
+        self.costcentralbattery = bateria_usuari
         self.kWp_c = self.kWp_c*(1+INCREASE_PRICE)
         self.bat_cost = self.bat_cost*(1+INCREASE_PRICE)
         self.pv_maint = self.pv_maint*(1+INCREASE_PRICE)
@@ -254,15 +284,24 @@ class Consumidor(Agent):
 
         # initialising costs
         # incorporate costs batteries in the base case and the others
-        if BATERIA_CENTRAL>0:
-            self.capital_pv = (self.kWp_c+self.costcentralbattery)
-        else:
-            self.capital_pv = (self.kWp_c + self.bat_cost)
+
         self.anual_var_costs = self.summary_econ_res.iloc[0]['WithPV']
         self.anual_base_var_costs = self.summary_econ_res.iloc[0]['WithoutPV']
         increase1 = ((1 + INCREASE_PRICE_ELECTRICITY_LR) / (1 + DISCOUNT_RATE_LR))
-        self.LCOE_res_cons = ((self.capital_pv + (self.anual_var_costs) * (1 - increase1 ** self.years_life_cycle) / (
-                1 - increase1) +
+        increase_costs1 = ((1 + INCREASE_PRICE) / (1 + DISCOUNT_RATE_LR))
+
+        self.lifecycle_battery_cost_1 = sum(
+            self.battery_pv / (1 + increase_costs1) ** (k * BATTERY_LIFE_TIME)
+            for k in range((YEARS_LIFE_CYCLE // BATTERY_LIFE_TIME) + 1)
+        )
+
+        self.lifecycle_battery_central_cost_1 = sum(
+            self.costcentralbattery / (1 + increase_costs1) ** (k * BATTERY_LIFE_TIME)
+            for k in range((YEARS_LIFE_CYCLE // BATTERY_LIFE_TIME) + 1)
+        )
+
+        self.LCOE_res_cons = ((self.capital_pv + self.lifecycle_battery_cost_1 + self.lifecycle_battery_central_cost_1+
+                               (self.anual_var_costs) * (1 - increase1 ** self.years_life_cycle) / (1 - increase1) +
                                (self.kWp_maint) * (1 - increase1 ** self.years_life_cycle) / (1 - increase1)) /
                               (self.demand_tot * (1 - increase1 ** self.years_life_cycle) / (1 - increase1)))
 
@@ -272,29 +311,40 @@ class Consumidor(Agent):
         Anualized_base_costs = ((self.anual_base_var_costs) * (1 - increase1 ** self.years_life_cycle)
                                 / (1 - increase1) / self.years_life_cycle)
         self.LCOE_base_res_cons = (
-                (self.costcentralbattery+(self.anual_base_var_costs) * (1 - increase1 ** (self.years_life_cycle + self.yearspv)) / (
+                (self.lifecycle_battery_central_cost_1+(self.anual_base_var_costs) * (1 - increase1 ** self.years_life_cycle) / (
                         1 - increase1)) /
-                (self.demand_tot * (1 - increase1 ** (self.years_life_cycle + self.yearspv)) / (1 - increase1)))
+                (self.demand_tot * (1 - increase1 ** self.years_life_cycle) / (1 - increase1)))
 
-        self.payback_expected_cons = (self.capital_pv) / (-Anualized_costs + Anualized_base_costs)
-        self.direct_payback = (self.capital_pv) / (-self.anual_var_costs + self.anual_base_var_costs)
+        self.payback_expected_cons = (self.capital_pv+self.costcentralbattery) / (Anualized_costs - Anualized_base_costs)
+
         # scenario2
         increase2 = ((1 + INCREASE_PRICE_ELECTRICITY_HR) / (1 + DISCOUNT_RATE_HR))
-        self.LCOE_res_risk = ((self.capital_pv +self.costcentralbattery+ (self.anual_var_costs) * (1 - increase2 ** self.years_life_cycle) / (
-                1 - increase2) +
+        increase_costs2 = ((1 + INCREASE_PRICE) / (1 + DISCOUNT_RATE_HR))
+        self.lifecycle_battery_cost_2 = sum(
+            self.bat_cost / (1 + increase_costs2) ** (k * BATTERY_LIFE_TIME)
+            for k in range((YEARS_LIFE_CYCLE // BATTERY_LIFE_TIME) + 1)
+        )
+
+        self.lifecycle_battery_central_cost_2 = sum(
+            self.costcentralbattery / (1 + increase_costs2) ** (k * BATTERY_LIFE_TIME)
+            for k in range((YEARS_LIFE_CYCLE // BATTERY_LIFE_TIME) + 1)
+        )
+        self.LCOE_res_risk = ((self.capital_pv + self.lifecycle_battery_cost_2 + self.lifecycle_battery_central_cost_2
+                               + (self.anual_var_costs) * (1 - increase2 ** self.years_life_cycle) / (1 - increase2) +
                                (self.kWp_maint) * (1 - increase2 ** self.years_life_cycle) / (1 - increase2)) /
                               (self.demand_tot * (1 - increase2 ** self.years_life_cycle) / (1 - increase2)))
-        Anualized_costs = ((self.anual_var_costs) * (1 - increase2 ** self.years_life_cycle) / (1 - increase2) +
+
+        Anualized_costs = ((self.anual_var_costs+self.costcentralbattery) * (1 - increase2 ** self.years_life_cycle) / (1 - increase2) +
                            (self.kWp_maint) * (1 - increase2 ** self.years_life_cycle) / (
                                    1 - increase2)) / self.years_life_cycle
         Anualized_base_costs = ((self.anual_base_var_costs) * (1 - increase2 ** self.years_life_cycle)
                                 / (1 - increase2) / self.years_life_cycle)
         self.LCOE_base_res_risk = (
-                (self.costcentralbattery+(self.anual_base_var_costs) * (1 - increase2 ** (self.years_life_cycle + self.yearspv)) / (
+                (self.lifecycle_battery_central_cost_2+(self.anual_base_var_costs) * (1 - increase2 ** self.years_life_cycle) / (
                         1 - increase2)) /
-                (self.demand_tot * (1 - increase2 ** (self.years_life_cycle + self.yearspv)) / (1 - increase2)))
+                (self.demand_tot * (1 - increase2 ** self.years_life_cycle) / (1 - increase2)))
 
-        self.payback_expected_risk = (self.capital_pv) / (-Anualized_costs + Anualized_base_costs)
+        self.payback_expected_risk = (self.capital_pv+self.bat_cost+self.costcentralbattery) / (-Anualized_costs + Anualized_base_costs)
 
         # real budget
 
@@ -316,15 +366,16 @@ class Consumidor(Agent):
                                                        self.frac_neighbours * MORAN, year=step)
         self.cumulativebase += self.anual_base_var_costs
         self.instantiated_LCOE_base = self.cumulativebase / (step * self.demand_tot)
+        self.operation_diff=0
         if self.type == 1:
             self.type = 1
             if (self.yearspv % BATTERY_LIFE_TIME) == 0:
-                self.investment = self.costcentralbattery+self.bat_cost
+                self.investment = self.bat_cost
             self.operation = -(self.anual_var_costs + self.kWp_maint)
-            operation_diff = -self.anual_base_var_costs - self.operation
+            self.operation_diff = -self.anual_base_var_costs - self.operation
             self.cumulativecosts += self.operation
-            self.operationinv = self.operation + operation_diff
-            self.cumulative += self.investment - operation_diff
+            self.operationinv = self.operation + self.operation_diff
+            self.cumulative += self.investment - self.operation_diff
             self.yearspv += 1
             self.instantiated_LCOE = -self.cumulativecosts / (self.demand_tot * self.yearspv)
             self.capital_pv = -self.cumulative
@@ -339,27 +390,28 @@ class Consumidor(Agent):
                     self.model.pvnum += 1
                     self.investment = self.capital_pv
                     self.cumulativecosts = -self.investment
-                    self.cumulative = -self.investment
-                    self.operation = 0
+                    self.cumulative += -self.investment
+                    self.operation = -self.anual_base_var_costs
+                    self.operation_diff=0
                     self.newpv = 1
                     self.instantiated_LCOE = self.LCOE_base
+                    self.yearspv=0
                 else:
                     self.previouspv = 1
-                    if BATERIA_CENTRAL > 0:
-                        self.investment = self.costcentralbattery
-                    else:
-                        self.investment = 0
-                    self.operation = 0
+                    self.investment = 0
+                    self.cumulative += -self.investment
+                    self.operation_diff=0
+                    self.operation = -self.anual_base_var_costs
                     self.instantiated_LCOE = self.LCOE_base
+                    self.yearspv=0
             else:
                 self.previouspv = 0
-                if BATERIA_CENTRAL>0:
-                    self.investment = self.costcentralbattery
-                else:
-                    self.investment = 0
                 self.investment = 0
-                self.operation = 0
+                self.cumulative += -self.investment
+                self.operation_diff=0
+                self.operation = -self.anual_base_var_costs
                 self.instantiated_LCOE = self.LCOE_base
+                self.yearspv=0
 
         if self.cumulative <= 0:
             self.payback_complete = 0
@@ -1596,6 +1648,70 @@ file_path_2 = (Path(__file__).parent/'data'/'ES0031405905047001NF0F_prova.csv')
 output_path = (Path(__file__).parent/'output')
 
 
+class Battery_central:
+    def __init__(self, step_installed, size, unit_cost, lifetime):
+        self.installed_at = step_installed
+        self.size = size
+        self.initial_size = size
+        self.unit_cost = unit_cost
+        self.lifetime = lifetime
+        self.age = 0
+
+    def step(self):
+        self.age += 1
+
+    def needs_replacement(self):
+        return self.age >= self.lifetime
+
+    def investment(self):
+        return self.initial_size * self.unit_cost
+
+class BatterySystem:
+    def __init__(self, lifetime, unit_cost):
+        self.batteries = []
+        self.lifetime = lifetime
+        self.unit_cost = unit_cost
+
+    def step(self, step, new_size):
+        """
+        Advance the battery system by ONE global timestep.
+        """
+        step_investment = 0
+        alive = []
+
+        # --- replacement ---
+        for b in self.batteries:
+            b.step()
+
+            if b.needs_replacement():
+                replacement = Battery_central(
+                    step_installed=step,
+                    size=b.initial_size,
+                    unit_cost=self.unit_cost,
+                    lifetime=self.lifetime
+                )
+                alive.append(replacement)
+                step_investment += replacement.investment()
+            else:
+                alive.append(b)
+
+        self.batteries = alive
+
+        # --- new installation ---
+        if new_size > 0:
+            new_battery = Battery_central(
+                step_installed=step,
+                size=new_size,
+                unit_cost=self.unit_cost,
+                lifetime=self.lifetime
+            )
+            self.batteries.append(new_battery)
+            step_investment += new_battery.investment()
+
+        total_capacity = sum(b.size for b in self.batteries)
+
+        return step_investment, total_capacity
+
 class Mercat(Model):
     """
     Model class for PV implementation. Center of the model.
@@ -1641,7 +1757,10 @@ class Mercat(Model):
         self.curtailment=0
         self.pvco2=0
         self.pvco2base=0
-
+        self.bateria_central=0
+        self.batteries = []
+        self.active_batteries = []
+        self.investment_per_step=[]
         # PV calculation implementation, for residential, tertiary and industrial
 
         # Set up agents
@@ -1653,6 +1772,12 @@ class Mercat(Model):
                      'Payback expected','PV','total_factor','Riquesa','Risk aversion'])
         i = 0
         j=0
+
+
+
+        TOTAL_STEPS = YEARS_LIFE_CYCLE
+
+        self.battery_investment = 0
         for i in range(self.num_agents):
             agent_type = 0
             # wealth distribution in path
@@ -1710,6 +1835,10 @@ class Mercat(Model):
         self.normalized = pd.DataFrame(self.normalized, columns=['user1'])
         self.pvnum = centralpv/1.5 #todo: initialising the equivalent number of PVs for the central plant. Hard coded, to be changed
         self.running = True
+        self.battery_system = BatterySystem(
+            lifetime=BATTERY_LIFE_TIME,
+            unit_cost=300
+        )
 
     def step(self,pvnum,step):
         """
@@ -1731,8 +1860,25 @@ class Mercat(Model):
         #newincorporation. check or delete
         """ this is the new duck curve calculation. Do it outside.
         """
-        self.bateria_total=self.newinst*BATERIA_CENTRAL*PV_FIELD_RES
-        self.bateria_usuari=self.bateria_total/len(self.schedule.agents)
+        self.bateria_total = self.newinst * BATERIA_CENTRAL * PV_FIELD_RES
+        # Zone for calculation of central batteries and repositions
+        step_investment = 0
+        alive = []
+        if BATERIA_CENTRAL > 0:
+            investment_per_step = []
+            capacity_per_step = []
+
+            new_size = self.bateria_total
+
+            step_investment, total_capacity = self.battery_system.step(
+                step=step,
+                new_size=new_size
+            )
+
+            self.investment_per_step.append(step_investment)
+            capacity_per_step.append(total_capacity)
+
+        self.bateria_usuari=step_investment/len(self.schedule.agents)
         self.agents_data_frame = pd.DataFrame(
             columns=['LCOE_res', 'LCOE_base', 'Payback',
                      'Payback expected','PV agent','Position','cumulative','investment','operation','total_factor',
@@ -1799,7 +1945,7 @@ class Mercat(Model):
                 i = i + 1
             self.agents_data_frame.loc[len(self.agents_data_frame)] = \
                 [agent.LCOE, agent.LCOE_base, agent.payback_complete, agent.payback_expected, agent.type,agent.pos,
-                 agent.cumulative, agent.investment, agent.operation,agent.total_factor,agent.riquesa,
+                 agent.cumulative, agent.investment, agent.operation_diff,agent.total_factor,agent.riquesa,
                  agent.risk_aversion,agent.previouspv,agent.payback_complete, agent.direct_payback,
                  agent.instantiated_LCOE,agent.instantiated_LCOE_base]
         self.pvnum = self.pvnum + pvnum

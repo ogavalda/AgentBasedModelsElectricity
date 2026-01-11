@@ -40,9 +40,9 @@ scenario_metrics = []
 # EC_WRITE_EVERY: write per-iteration Excel sheet every N iterations; 0 disables (default: 0)
 _iter_env = os.getenv('EC_ITERATIONS')
 try:
-    ITERATIONS = int(_iter_env) if _iter_env is not None else 40
+    ITERATIONS = int(_iter_env) if _iter_env is not None else 30
 except ValueError:
-    ITERATIONS = 40
+    ITERATIONS = 30
 EC_SKIP_IO = os.getenv('EC_SKIP_IO', '0') == '1'
 _write_every_env = os.getenv('EC_WRITE_EVERY')
 try:

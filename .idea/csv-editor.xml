@@ -94,6 +94,20 @@
             </Attribute>
           </value>
         </entry>
+        <entry key="\output\grid2load.csv">
+          <value>
+            <Attribute>
+              <option name="separator" value="," />
+            </Attribute>
+          </value>
+        </entry>
+        <entry key="\output\preuelectric.csv">
+          <value>
+            <Attribute>
+              <option name="separator" value="," />
+            </Attribute>
+          </value>
+        </entry>
         <entry key="\output\scenario_metrics.csv">
           <value>
             <Attribute>
