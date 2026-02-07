@@ -5,6 +5,7 @@ Copyright © 2025 Oriol Gavaldà
 Project Coder Oriol Gavalda oriol.gavalda@concordia.ca
 """
 import os
+from re import I
 import pandas as pd
 from Integrated_code import Mercat
 from pathlib import Path
@@ -40,9 +41,9 @@ scenario_metrics = []
 # EC_WRITE_EVERY: write per-iteration Excel sheet every N iterations; 0 disables (default: 0)
 _iter_env = os.getenv('EC_ITERATIONS')
 try:
-    ITERATIONS = int(_iter_env) if _iter_env is not None else 30
+    ITERATIONS = int(_iter_env) if _iter_env is not None else 40
 except ValueError:
-    ITERATIONS = 30
+    ITERATIONS = 40
 EC_SKIP_IO = os.getenv('EC_SKIP_IO', '0') == '1'
 _write_every_env = os.getenv('EC_WRITE_EVERY')
 try:
@@ -73,6 +74,7 @@ for i in range(1, ITERATIONS):
     #Putting a large PV system to see the impact of the large PV into the future electricity prices
     if i == 3:
         pvnum2= 0
+        print(f'step{i}, pvnum {pvnum2}')
     model.step(pvnum2,i)
     # Collect per-scenario KPIs after each step
     scenario_metrics.append({

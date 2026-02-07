@@ -1,3 +1,4 @@
+# Integrated_code.py
 """
 Prioritize the measures per building. Should also be applied to public space
 SPDX - License - Identifier: LGPL - 3.0 - or -later
@@ -37,7 +38,7 @@ INCREASE_PRICE = 0.02
 INCREASE_PRICE_ELECTRICITY = 0.05
 INCREASE_PRICE_ELECTRICITY_LR = INCREASE_PRICE_ELECTRICITY*0.5
 INCREASE_PRICE_ELECTRICITY_HR = INCREASE_PRICE_ELECTRICITY*1.5
-PV_FIELD_RES = 1.5 #kWp, PV for residential
+PV_FIELD_RES = 3 #kWp, PV for residential
 SLOPE_RES = 30
 AZIMUT_RES = 0
 PV_FIELD_IND = 40 #kWp, PV for industrial
@@ -46,7 +47,7 @@ AZIMUT_IND = 0 #degrees
 PV_FIELD_TER = 10 #kWp, PV for tertiary
 SLOPE_TER = 30
 AZIMUT_TER = 0
-BATTERY_RES = 4.5
+BATTERY_RES = 9
 BATTERY_IND = 0
 BATTERY_TER = 0
 RATE_TYPE_RES = 1
@@ -57,10 +58,10 @@ YEARS_LIFE_CYCLE = 40
 CREDIT_TAX = 0.1
 CREDIT_PERCENTAGE = 0
 CREDIT_YEARS = 7
-ELECTRICITY_CO2_FACTOR_SELF = 0.3 #kg CO2 per kWhel
-ELECTRICITY_CO2_FACTOR_OUT = 0.3 #kg CO2 per kWhel
-EMBODIED_ENERGY_PV = 2615 # kg CO2 per kWp https://etude.co.uk/how-we-work/low-embodied-carbon-of-pv/
-EMBODIED_ENERGY_BATTERY = 73 # kg CO2 per kWh https://www.transportenvironment.org/wp-content/uploads/2021/07/2019_11_Analysis_CO2_footprint_lithium-ion_batteries.pdf
+ELECTRICITY_CO2_FACTOR_SELF = 0.25 #kg CO2 per kWhel
+ELECTRICITY_CO2_FACTOR_OUT = 0.25 #kg CO2 per kWhel
+EMBODIED_ENERGY_PV = 2160 # kg CO2 per kWp https://etude.co.uk/how-we-work/low-embodied-carbon-of-pv/
+EMBODIED_ENERGY_BATTERY = 200 # kg CO2 per kWh https://www.transportenvironment.org/wp-content/uploads/2021/07/2019_11_Analysis_CO2_footprint_lithium-ion_batteries.pdf
 PRICE_FACTOR = 1.7
 FIX_COST=0.075
 ELECTRICITY_TAXES=0.25
@@ -68,7 +69,6 @@ BATTERY_LIFE_TIME=12
 DISCOUNT_RATE_LR=DISCOUNT_RATE*2
 DISCOUNT_RATE_HR=DISCOUNT_RATE*0.7
 INCREASE_PRICE_ELECTRICITY = 0.05
-DISCOUNT_RATE = 0.04
 CALIB = 0.7 # parameter to calibrate the acceleration of the process
 NEIGHBOURING_FACTOR = 0.015# parameter to incorporate the effect of neighbours
 ELASTICITY=0.03
@@ -143,6 +143,8 @@ class Consumidor(Agent):
         self.lifecycle_battery_cost_2 = 0
         self.lifecycle_battery_central_cost_2 = 0
         self.operation_diff=0
+        self.yearspv=0
+        self.bat_compart=0
         # wealth_q, income_q, risk_averse, frac_neighbors, x_now
         self.total_factor = pv_willingness_factor_time(self.previousfactor,self.riquesa, self.income, risk_aversion,
                                                        self.frac_neighbours * MORAN)
@@ -167,11 +169,13 @@ class Consumidor(Agent):
         self.years_life_cycle = YEARS_LIFE_CYCLE
         if BATERIA_CENTRAL>0:
             self.capital_pv = (self.kWp_c)
-            self.battery_pv= self.costcentralbattery
+            self.battery_pv= 0
             self.bat_cost=0
+            self.bat_compart=0
         else:
             self.capital_pv = (self.kWp_c)+self.bat_cost
             self.battery_pv = self.bat_cost
+            self.bat_compart=0
 
         self.anual_var_costs = self.summary_econ_res.iloc[0]['WithPV']
         self.anual_base_var_costs = self.summary_econ_res.iloc[0]['WithoutPV']
@@ -234,9 +238,9 @@ class Consumidor(Agent):
                 (self.demand_tot * (1 - increase2 ** self.years_life_cycle) / (1 - increase2)))
 
         self.payback_expected_risk = (self.capital_pv) / (Anualized_costs - Anualized_base_costs)
-        self.direct_payback = (self.capital_pv) / (-self.anual_var_costs + self.anual_base_var_costs)
+        self.direct_payback = (self.capital_pv+self.lifecycle_battery_central_cost_2) / (-self.anual_var_costs + self.anual_base_var_costs)
         # real budget
-        investment = self.capital_pv
+        investment = 0
         operation = -(self.anual_var_costs + self.kWp_maint)
 
         self.LCOE = (self.total_factor * self.LCOE_res_cons + (1 - self.total_factor) * self.LCOE_res_risk) * self.CALIB
@@ -262,6 +266,7 @@ class Consumidor(Agent):
         self.pv_maint = self.pv_maint*(1+INCREASE_PRICE)
         self.bat_maint = self.bat_maint*(1+INCREASE_PRICE)
         self.previousfactor = self.total_factor
+        self.bat_compart = bateria_usuari
         # Energy consumption is calculated socially, via price elasticity
         # We incorporate a factor to delay the decision. For two periods you have to be
         # Convinced of the benefits of PV before you decide to install it
@@ -369,13 +374,15 @@ class Consumidor(Agent):
         self.operation_diff=0
         if self.type == 1:
             self.type = 1
-            if (self.yearspv % BATTERY_LIFE_TIME) == 0:
-                self.investment = self.bat_cost
+            self.investment=0
+            if ((self.yearspv+1) % BATTERY_LIFE_TIME) == 0:
+                if BATERIA_CENTRAL==0:
+                    self.investment = self.bat_cost
             self.operation = -(self.anual_var_costs + self.kWp_maint)
             self.operation_diff = -self.anual_base_var_costs - self.operation
             self.cumulativecosts += self.operation
             self.operationinv = self.operation + self.operation_diff
-            self.cumulative += self.investment - self.operation_diff
+            self.cumulative += -self.investment - self.operation_diff
             self.yearspv += 1
             self.instantiated_LCOE = -self.cumulativecosts / (self.demand_tot * self.yearspv)
             self.capital_pv = -self.cumulative
@@ -1761,6 +1768,7 @@ class Mercat(Model):
         self.batteries = []
         self.active_batteries = []
         self.investment_per_step=[]
+        self.newCO2factor=pd.Series([0.25 for x in range(8760)])
         # PV calculation implementation, for residential, tertiary and industrial
 
         # Set up agents
@@ -1883,7 +1891,7 @@ class Mercat(Model):
             columns=['LCOE_res', 'LCOE_base', 'Payback',
                      'Payback expected','PV agent','Position','cumulative','investment','operation','total_factor',
                      'Riquesa','Risk aversion','Previous PV','Payback_complete','Direct payback','Instantiated_LCOE',
-                     'Instantiaded_LCOE_base'])
+                     'Instantiaded_LCOE_base','Central battery'])
         #else:
         #self._factor = (self.normalized['user1']) * 3.459-2.4836
         self._factor = (self.normalized['user1'])*8760/(self.normalized['user1'].sum())
@@ -1895,6 +1903,7 @@ class Mercat(Model):
             self.electricity_pool_price['pool'] = self.electricity_pool_price['pool'] * self.normalized['user1']
             self.electricity_pool_price['pool'] = self.electricity_pool_price['pool'].multiply(
                 1 + INCREASE_PRICE_ELECTRICITY)
+            self.newCO2factor = pd.Series(self.normalized.to_numpy().ravel() * self.newCO2factor.to_numpy(), index=self.normalized.index)
         else:
             self.electricity_pool_price['pool'] = self.electricity_pool_price['pool'].multiply(
                 1 + INCREASE_PRICE_ELECTRICITY)
@@ -1929,7 +1938,7 @@ class Mercat(Model):
                 self.grid2loadres = agent.energy_result_global_res['grid2load']
                 self.griddemand += self.grid2loadres
                 self.embodiedCO2 += agent.newpv * agent.initial_PV_CO2_res
-                last_agent_PV=self.grid2loadres
+                last_agent_PV=agent.energy_result_global_res['pv2inv']
                 last_agent_CO2= agent.initial_PV_CO2_res
             else:
                 self.operationalCO2 += agent.summary_environmental_res['WithoutPV']['user1']
@@ -1947,7 +1956,7 @@ class Mercat(Model):
                 [agent.LCOE, agent.LCOE_base, agent.payback_complete, agent.payback_expected, agent.type,agent.pos,
                  agent.cumulative, agent.investment, agent.operation_diff,agent.total_factor,agent.riquesa,
                  agent.risk_aversion,agent.previouspv,agent.payback_complete, agent.direct_payback,
-                 agent.instantiated_LCOE,agent.instantiated_LCOE_base]
+                 agent.instantiated_LCOE,agent.instantiated_LCOE_base,agent.costcentralbattery]
         self.pvnum = self.pvnum + pvnum
         self.embodiedCO2 += pvnum * last_agent_CO2
         self.griddemand = self.griddemand - pvnum * last_agent_PV
@@ -1958,7 +1967,10 @@ class Mercat(Model):
         self.curtailment = ((self.pv2inv - self.griddemand).clip(lower=0)).sum().sum()
         self.previouscurt = self.curtailment
         self.curtailment_hour = (self.pv2inv - self.griddemand).clip(lower=0)
-        self.opco2final = (self.griddemand.sum())*ELECTRICITY_CO2_FACTOR_SELF
+        self.operationalCO2new = self.griddemand.mul(self.newCO2factor.to_numpy(), axis=0)
+        #self.opco2final = (self.griddemand.sum())*ELECTRICITY_CO2_FACTOR_SELF
+        self.opco2final = self.operationalCO2new.values.sum()
+
         if self.pv2inv.sum()==0:
             factor=0
         else:
@@ -1976,6 +1988,7 @@ class Mercat(Model):
         self.normalized =self.normalized.fillna(1)
         self.normalized.loc[self.normalized['user1'] < 0.01,'user1'] = 0.01
         self.normalized.loc[self.normalized['user1'] > 1,'user1'] = 1
+        print(f'normalized {self.normalized.values.sum()}')
         # if pvnum==0:
         #     self.previousgriddemand = self.griddemand
         # else:
@@ -1985,5 +1998,6 @@ class Mercat(Model):
         #withoutpv added in environmental res
         if self.pvnum == self.schedule.get_agent_count():
             self.running = False
+        self.previousgriddemand = self.griddemand
         #self.schedule.step()
         self.datacollector.collect(self)
